@@ -197,7 +197,7 @@ def certin_detail(it):
     try:
         if not allowed(it["url"]): return
         r = get(it["url"]); txt = [l.strip() for l in BeautifulSoup(r.text, "html.parser").get_text("\n").splitlines() if l.strip()]
-        code = it["title"].split()[-1]; i = next(j for j, l in enumerate(txt) if l == code)
+        code = it["title"].split()[-1]; i = next(j for j, l in enumerate(txt) if l == code or (code in l and len(l) < 60))
         it["title"] = f"CERT-In {code}: {txt[i + 1]}"
         blk = " ".join(txt[i + 1:i + 40]); it["summary"] = blk[:600]
         m = re.search(r"Original Issue Date:\s*([A-Za-z]+\s+\d{1,2},\s*\d{4})", blk)
