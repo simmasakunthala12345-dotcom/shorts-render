@@ -4,8 +4,11 @@
 # + s2work/trick_radar/status.json (per-source HTTP code / counts). Respects robots.txt, polite User-Agent, ETag/Last-Modified.
 # Never prints secrets (the repo is public: logs show titles and counts only).
 import os, re, json, time, hashlib, calendar, datetime as dt, urllib.parse as up, urllib.robotparser as rp
-import requests, feedparser, boto3
-from botocore.config import Config
+import requests
+try:
+    import feedparser, boto3                  # the laptop imports judge() only (no feedparser there)
+    from botocore.config import Config
+except ImportError: feedparser = None
 from bs4 import BeautifulSoup
 
 UA = "Mozilla/5.0 (compatible; trick-radar/1.0; +https://github.com)"
@@ -48,7 +51,7 @@ DROP = rx(["auctions?", "repo", "reverse repo", "treasury bills?", "government s
            "earnings", "quarterly results", "partnership with", "sponsorship", "award finalists", "F1", "enterprise", "admin console", "API pricing",
            "developer preview", "state government", "variable rate", "SDL", "T-bill", "OMO", "liquidity", "weekly statistical", "money supply",
            "lending rate", "forex", "sovereign gold bond redemption", "cut-off", "API", "APIs", "developers?", "SDK", "for Healthcare", "scientists?",
-           "Business", "Workspace", "Cloud", "Vertex", "researchers?", "startups?", "investors?", "funding", "acquires", "acquisition", "board of directors"])
+           "Business", "Workspace", "Cloud", "Vertex", "researchers?", "startups?", "Clinicians", "Codex", "ChatGPT Work", "for Sales", "for Teams", "for Education admins", "investors?", "funding", "acquires", "acquisition", "board of directors"])
 CHROME_OK = re.compile(r"(?i)(chrome for android|chrome stable for ios|stable channel update for desktop)")
 SEC = rx(["scams?", "fraud", "phishing", "malware", "vulnerabilit(y|ies)", "security", "advisory", "alerts?", "fake", "exploit(ed)?", "mule"])
 RBI_OK = rx(["fraud", "mules?", "digital", "electronic banking", "UPI", "cards?", "mandates?", "customers?", "KYC", "complaints?", "ombudsman", "deposit insurance"])
@@ -237,7 +240,7 @@ def page_items(key, url, src, indian, st, pstate):
     out = []
     for iid, title, u, ts in ext:
         if iid in known: continue
-        if first and not ts: continue             # first sight: undated sections are a baseline only
+        if first and not ts and key != "certin": continue   # first sight: undated sections are a baseline only (CERT-In dates come from details)
         it = {"key": key, "id": sha(iid), "title": title, "url": u, "source": src, "indian": indian, "summary": "", "ts": ts}
         if ts: it["date"] = time.strftime("%Y-%m-%d", time.gmtime(ts))
         out.append(it)
