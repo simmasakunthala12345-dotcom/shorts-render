@@ -18,7 +18,7 @@ MAX_AGE_D = 14       # items older than this are ignored (first run would otherw
 SEEN_KEEP_D = 90
 
 FEEDS = [  # key, url, source name, Indian source (R1)
-    ("wabetainfo", "https://wabetainfo.com/feed/", "WABetaInfo", False),
+    # WABetaInfo (https://wabetainfo.com/feed/) serves a bot-check page to GitHub runners -> read by the laptop (trick_radar_feed.py wabeta())
     ("rbi_press", "https://www.rbi.org.in/pressreleases_rss.xml", "RBI press release", True),
     ("rbi_notif", "https://www.rbi.org.in/notifications_rss.xml", "RBI notification", True),
     ("google", "https://blog.google/rss/", "Google Keyword", False),
@@ -230,7 +230,7 @@ def page_items(key, url, src, indian, st, pstate):
     if r.status_code != 200: return []            # fetch error: keep the old hash/list untouched
     ext = EXTRACT[key](r.text, url); st["section_items"] = len(ext)
     if not ext: st["status"] = "section_not_found"; return []   # layout changed / JS only -> keep old state
-    h = sha("\n".join(i[0] for i in ext)); old = pstate.get(key); first = old is None
+    h = sha("\n".join(sorted(i[0] for i in ext))); old = pstate.get(key); first = old is None
     extra = {}
     if key == "sanchar_saathi":
         m = re.search(r"Last Updated On:\s*</strong>\s*([0-9\-: ]+)", r.text); extra["last_updated"] = m.group(1).strip() if m else ""
