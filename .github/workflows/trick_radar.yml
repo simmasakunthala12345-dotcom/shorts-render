@@ -1,0 +1,28 @@
+# Trick Radar (29 Nov 2026, design research/TRICK_RADAR_1129.md). Every 4 h + manual. Light: one runner, ~1-2 min.
+# Official feeds (feedparser) + section-hash checks of no-feed pages -> R2 s2work/trick_radar/{seen.json, candidates_YYYYMMDD.json, status.json}.
+# No commits to this repo; state lives in R2 (repo CF_R2_* secrets). Stop: disable this workflow (GitHub UI or API PUT .../disable).
+name: trick_radar
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: trick-radar
+  cancel-in-progress: false
+env:
+  CF_R2_ENDPOINT: ${{ secrets.CF_R2_ENDPOINT }}
+  CF_R2_ACCESS_KEY_ID: ${{ secrets.CF_R2_ACCESS_KEY_ID }}
+  CF_R2_SECRET_ACCESS_KEY: ${{ secrets.CF_R2_SECRET_ACCESS_KEY }}
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: trick_radar }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q feedparser requests beautifulsoup4 boto3
+      - run: python trick_radar/radar.py
