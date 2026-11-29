@@ -47,7 +47,9 @@ KEEP = rx(["new feature", "now available", "rolling out", "roll(s|ing)? out", "l
 DROP = rx(["auctions?", "repo", "reverse repo", "treasury bills?", "government stock", "securities", "money market", "monetary penalty", "penalty on",
            "earnings", "quarterly results", "partnership with", "sponsorship", "award finalists", "F1", "enterprise", "admin console", "API pricing",
            "developer preview", "state government", "variable rate", "SDL", "T-bill", "OMO", "liquidity", "weekly statistical", "money supply",
-           "lending rate", "forex", "sovereign gold bond redemption", "cut-off"])
+           "lending rate", "forex", "sovereign gold bond redemption", "cut-off", "API", "APIs", "developers?", "SDK", "for Healthcare", "scientists?",
+           "Business", "Workspace", "Cloud", "Vertex", "researchers?", "startups?", "investors?", "funding", "acquires", "acquisition", "board of directors"])
+CHROME_OK = re.compile(r"(?i)(chrome for android|chrome stable for ios|stable channel update for desktop)")
 SEC = rx(["scams?", "fraud", "phishing", "malware", "vulnerabilit(y|ies)", "security", "advisory", "alerts?", "fake", "exploit(ed)?", "mule"])
 RBI_OK = rx(["fraud", "mules?", "digital", "electronic banking", "UPI", "cards?", "mandates?", "customers?", "KYC", "complaints?", "ombudsman", "deposit insurance"])
 IN_TEXT = re.compile(r"(?i)(?<![a-z])(india|indian|hindi|telugu|upi|aadhaar|jio|airtel|bsnl|all regions|globally|worldwide|all countries|every country)(?![a-z])|₹|\bRs\.?\s?\d")
@@ -58,7 +60,7 @@ FAIL = rx(["US only", "U\\.S\\. only", "only in the US", "in the U\\.?S\\.? only
 LOSS = rx(["scams?", "fraud", "fake", "phishing", "malware", "stolen", "lost", "block", "protect(s|ion)?", "refund", "free", "at no cost", "cashback",
            "save", "charges?", "fees?", "limits?", "money", "mules?", "KYC", "vulnerabilit(y|ies)", "update now", "update immediately", "deposit insurance"])
 HOWTO = rx(["how to", "tips?", "ways to", "steps?", "turn on", "settings?", "hidden", "you can now", "trick"])
-FEAT = rx(["new feature", "now available", "rolling out", "roll(s|ing)? out", "launch(es|ed)?", "introduc(es|ing|ed)", "new", "update"])
+FEAT = rx(["new feature", "now available", "rolling out", "roll(s|ing)? out", "launch(es|ed)?", "introduc(es|ing|ed)", "new ways?", "comes? to", "now in"])
 REACH25 = rx(["WhatsApp", "UPI", "banks?", "every phone", "all phones", "SIM", "Aadhaar", "OTP", "KYC", "mobile number", "all users", "cards?", "customers?", "mobile connections?"])
 REACH18 = rx(["Android", "Google account", "Gmail", "Chrome", "YouTube", "Maps", "Google Pay", "Gemini", "ChatGPT", "Instagram", "Photos", "Facebook", "Meta AI"])
 REACH12 = rx(["Samsung", "Galaxy", "iPhone", "iOS", "Apple", "Windows", "One UI", "iPad", "Mac"])
@@ -84,6 +86,7 @@ def judge(it, trend_terms):
     t = text_of(it["title"], it.get("summary", "")[:500]); title = it["title"]; src = it["source"]
     sec = bool(SEC.search(t))
     if it["key"].startswith("rbi") and not RBI_OK.search(title): return None, "rbi_noise"
+    if it["key"] == "chrome" and not CHROME_OK.search(title): return None, "chrome_noise"   # beta/dev/ChromeOS/extended channels
     if DROP.search(t) and not sec: return None, "drop_word"
     if not KEEP.search(t) and it["key"] not in ("whatsapp_blog", "sanchar_saathi", "chatgpt_notes"): return None, "no_keep_word"
     # India relevance
@@ -100,6 +103,7 @@ def judge(it, trend_terms):
     use = 30 if LOSS.search(t) else 25 if HOWTO.search(t) else 20 if FEAT.search(t) else 5
     reach = 25 if REACH25.search(t) else 18 if REACH18.search(t) else 12 if REACH12.search(t) else 5 if REACH5.search(t) else 3
     if it["key"] == "certin" and not SEC_APP.search(t): use, reach = 5, 0          # enterprise products (Mitel, Cisco...) -> near zero
+    if it["key"] in ("whatsapp_blog", "chatgpt_notes"): use = max(use, 20)   # official release notes = a real feature
     urg = 15 if URG.search(t) else 0
     low = t.lower(); trend = [w for w in trend_terms if len(w) >= 4 and w in low]
     if trend: urg = min(15, urg + 5)
@@ -116,7 +120,7 @@ def judge(it, trend_terms):
 
 # ---------------- fetching ----------------
 S = requests.Session(); S.headers["User-Agent"] = UA
-_robots = {}
+_robots = {}; DIAG = []
 def allowed(url):
     host = re.match(r"https?://[^/]+", url).group(0)
     if host not in _robots:
@@ -157,6 +161,7 @@ def feed_items(key, url, src, indian, st, cache):
     if r.status_code != 200: return []
     cache[url] = {"etag": r.headers.get("ETag", ""), "modified": r.headers.get("Last-Modified", "")}
     f = feedparser.parse(r.content); out = []
+    if not f.entries: st["diag"] = f"{r.headers.get('Content-Type', '')[:40]} len={len(r.content)} bozo={bool(f.bozo)} head={r.text[:60]!r}"
     for e in f.entries:
         link = e.get("link", "")
         if not link or not e.get("title"): continue
@@ -194,7 +199,8 @@ def certin_detail(it):
         blk = " ".join(txt[i + 1:i + 40]); it["summary"] = blk[:600]
         m = re.search(r"Original Issue Date:\s*([A-Za-z]+\s+\d{1,2},\s*\d{4})", blk)
         if m: it["ts"] = parse_date(m.group(1)); it["date"] = time.strftime("%Y-%m-%d", time.gmtime(it["ts"]))
-    except Exception: pass
+        else: DIAG.append(f"certin {code}: no issue date")
+    except Exception as e: DIAG.append(f"certin detail {it['title'][-14:]}: {type(e).__name__} http={locals().get('r') and r.status_code}")
 
 def x_sanchar(html, url):
     s = BeautifulSoup(html, "html.parser")
@@ -274,7 +280,7 @@ def main():
         try: got = page_items(key, url, src, ind, st, seen["pages"])
         except Exception as e: st["error"] = type(e).__name__; got = []
         st["items"] = len(got); items += got; time.sleep(1)
-    new, reasons, cands = 0, {}, []
+    new, reasons, cands, rejected = 0, {}, [], []
     for it in items:
         if it["id"] in seen["items"]: continue
         tk = tkey(it["title"])
@@ -284,7 +290,7 @@ def main():
         new += 1; c_, why = judge(it, trend_terms)
         status["sources"][it["key"]]["new"] = status["sources"][it["key"]].get("new", 0) + 1
         if c_: cands.append(c_); status["sources"][it["key"]]["cand"] = status["sources"][it["key"]].get("cand", 0) + 1
-        else: reasons[why] = reasons.get(why, 0) + 1
+        else: reasons[why] = reasons.get(why, 0) + 1; rejected.append(f"{why}: [{it['source']}] {it['title'][:90]}")
     cut = NOW - SEEN_KEEP_D * 86400
     for k in ("items", "titles"): seen[k] = {i: t for i, t in seen[k].items() if t >= cut}
     day = r2_json(c, f"candidates_{TODAY}.json", {"date": TODAY, "items": []})
@@ -292,10 +298,11 @@ def main():
     day["items"].sort(key=lambda x: -x["score"]); day["updated_utc"] = status["run_utc"]
     if cands or not have: r2_put(c, f"candidates_{TODAY}.json", day)
     r2_put(c, "seen.json", seen)
-    status.update({"fetched": len(items), "new": new, "candidates_this_run": len(cands), "dropped": reasons, "day_file": f"candidates_{TODAY}.json", "day_total": len(day["items"])})
+    status.update({"fetched": len(items), "new": new, "candidates_this_run": len(cands), "dropped": reasons, "day_file": f"candidates_{TODAY}.json", "day_total": len(day["items"]), "diag": DIAG[:20], "rejected_sample": rejected[:80]})
     r2_put(c, "status.json", status)
     print("sources:")
     for k, v in status["sources"].items(): print(f"  {k:<15} {json.dumps(v)}")
+    for d_ in DIAG[:10]: print("  diag:", d_)
     print(f"fetched {len(items)} | new {new} | candidates this run {len(cands)} | dropped {reasons} | day file {len(day['items'])} items")
     for x in day["items"][:15]: print(f"  {x['score']:>3} [{x['source']}] {x['title'][:110]}")
 
